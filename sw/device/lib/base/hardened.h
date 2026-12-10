@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright zeroRISC Inc.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -571,6 +572,22 @@ inline uintptr_t ct_cmovw(ct_boolw_t c, uintptr_t a, uintptr_t b) {
 #define HARDENED_CHECK_INV_GE_ "bltu"
 
 #ifndef OT_DISABLE_HARDENING
+// When we're building for static analysis, use a check the analyzer can see.
+#if OT_BUILD_FOR_STATIC_ANALYZER
+#define HARDENED_CHECK_C_OP_EQ_ ==
+#define HARDENED_CHECK_C_OP_NE_ !=
+#define HARDENED_CHECK_C_OP_LT_ <
+#define HARDENED_CHECK_C_OP_GT_ >
+#define HARDENED_CHECK_C_OP_LE_ <=
+#define HARDENED_CHECK_C_OP_GE_ >=
+
+#define HARDENED_CHECK_(op_, a_, b_)                                        \
+  do {                                                                      \
+    if (!((uint32_t)(a_)OT_CAT(HARDENED_CHECK_C_OP_, op_)(uint32_t)(b_))) { \
+      __builtin_trap();                                                     \
+    }                                                                       \
+  } while (0)
+#else   // OT_BUILD_FOR_STATIC_ANALYZER
 // clang-format off
 #define HARDENED_CHECK_(op_, a_, b_)                                  \
   asm volatile(                                                       \
@@ -581,17 +598,18 @@ inline uintptr_t ct_cmovw(ct_boolw_t c, uintptr_t a, uintptr_t b) {
       OT_CAT(HARDENED_CHECK_INV_, op_) " %0, %1, .L_HARDENED_BAD_%=;" \
       ::"r"((uint32_t)(a_)), "r"((uint32_t)(b_)))
 // clang-format on
+#endif  // OT_BUILD_FOR_STATIC_ANALYZER
 
 // When we're building for static analysis, use a trap the analyzer knows does
 // not return.
 #if OT_BUILD_FOR_STATIC_ANALYZER
 #define HARDENED_TRAP_() __builtin_trap()
-#else
+#else  // OT_BUILD_FOR_STATIC_ANALYZER
 #define HARDENED_TRAP_()                      \
   do {                                        \
     asm volatile(HARDENED_UNIMP_SEQUENCE_()); \
   } while (false)
-#endif
+#endif  // OT_BUILD_FOR_STATIC_ANALYZER
 
 #else  // OT_DISABLE_HARDENING
 // We allow disabling hardening to measure the impact of the hardened sequences
